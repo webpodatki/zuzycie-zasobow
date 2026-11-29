@@ -24,7 +24,10 @@ Limit 5 h        Limit tygodniowy   Kontekst          Krok 2/4: Pisanie plików 
 
 - `/zuzycie` – otwiera panel szczegółów.
 - `/pasek-zuzycia` – chowa lub przywraca pasek.
-- `/rozmiar-paska kompaktowy|normalny|szeroki` – zmienia szerokość paska (bez argumentu przełącza na kolejny rozmiar). Rozmiar można też wybrać przyciskami w panelu szczegółów. Wybór jest zapamiętywany we wszystkich sesjach.
+- `/rozmiar-paska kompaktowy|normalny|szeroki` – zmienia szerokość paska (bez argumentu przełącza na kolejny rozmiar).
+- `/wysokosc-paska niski|wysoki` – niski: jedna linia, opis obok paska (domyślnie); wysoki: opis nad paskiem.
+
+Rozmiar i wysokość można też wybrać przyciskami w panelu szczegółów. Wybór jest zapamiętywany we wszystkich sesjach. Domyślnie pasek jest normalny i niski.
 
 Mod nie wysyła niczego do modelu i nie dopisuje niczego do rozmowy, więc nie zużywa tokenów ani limitów.
 
