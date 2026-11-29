@@ -45,6 +45,8 @@ declare module 'claude-code' {
       bandHidden: boolean
       /** Rozmiar paska: 'kompaktowy' | 'normalny' | 'szeroki'. */
       density: string
+      /** Wysokość paska: 'niski' (1 linia) | 'wysoki' (opis nad paskiem). */
+      height: string
     }
   }
 }
