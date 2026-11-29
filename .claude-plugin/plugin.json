@@ -1,0 +1,14 @@
+{
+  "name": "zuzycie-zasobow",
+  "version": "0.2.0",
+  "description": "Bieżące zużycie zasobów – pasek nad polem wiadomości z limitami, zajętością kontekstu i postępem polecenia oraz pozycja menu „Aktualne zużycie zasobów silnika AI”. Interfejs po polsku.",
+  "author": {
+    "name": "Rafał Kotyła",
+    "url": "https://github.com/webpodatki"
+  },
+  "homepage": "https://github.com/webpodatki/zuzycie-zasobow",
+  "repository": "https://github.com/webpodatki/zuzycie-zasobow",
+  "license": "MIT",
+  "keywords": ["zużycie", "tokeny", "limity", "kontekst", "postęp", "polski"],
+  "types": "./types/index.d.ts"
+}
