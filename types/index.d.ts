@@ -43,6 +43,8 @@ declare module 'claude-code' {
       progress: Shaped<Progress | null>
       tick: number
       bandHidden: boolean
+      /** Rozmiar paska: 'kompaktowy' | 'normalny' | 'szeroki'. */
+      density: string
     }
   }
 }
