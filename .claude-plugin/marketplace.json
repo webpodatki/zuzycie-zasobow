@@ -1,0 +1,11 @@
+{
+  "name": "webpodatki",
+  "owner": { "name": "Rafał Kotyła", "url": "https://github.com/webpodatki" },
+  "plugins": [
+    {
+      "name": "zuzycie-zasobow",
+      "source": "./",
+      "description": "Bieżące zużycie zasobów – limity, kontekst i postęp polecenia w jednym pasku. Interfejs po polsku."
+    }
+  ]
+}
