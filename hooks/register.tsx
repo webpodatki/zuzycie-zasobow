@@ -19,6 +19,43 @@ const progress = atom({ plugin: 'zuzycie-zasobow', key: 'progress' } as const, n
 })
 const tick = atom({ plugin: 'zuzycie-zasobow', key: 'tick' } as const, 0)
 const bandHidden = atom({ plugin: 'zuzycie-zasobow', key: 'bandHidden' } as const, false)
+const density = atom({ plugin: 'zuzycie-zasobow', key: 'density' } as const, 'normalny')
+
+/** Rozmiary paska – wybór zapamiętywany na stałe ($.store). */
+type Density = 'kompaktowy' | 'normalny' | 'szeroki'
+const DENSITIES: Density[] = ['kompaktowy', 'normalny', 'szeroki']
+const STORE_KEY = 'rozmiar-paska'
+const asDensity = (v: unknown): Density =>
+  DENSITIES.includes(v as Density) ? (v as Density) : 'normalny'
+
+const LAYOUT: Record<Density, { bar: number; gap: number; labels: Record<string, string>; ctx: string; button: string }> = {
+  kompaktowy: {
+    bar: 5,
+    gap: 2,
+    labels: { five_hour: '5 h', seven_day: 'Tydz.', seven_day_opus: 'Opus', seven_day_sonnet: 'Sonnet', spend_limit: 'Wydatki' },
+    ctx: 'Kont.',
+    button: '⋯',
+  },
+  normalny: {
+    bar: 8,
+    gap: 3,
+    labels: { five_hour: 'Limit 5 h', seven_day: 'Limit tyg.', seven_day_opus: 'Tydz. Opus', seven_day_sonnet: 'Tydz. Sonnet', spend_limit: 'Wydatki' },
+    ctx: 'Kontekst',
+    button: 'Szczegóły',
+  },
+  szeroki: {
+    bar: 10,
+    gap: 4,
+    labels: { five_hour: 'Limit 5 h', seven_day: 'Limit tygodniowy', seven_day_opus: 'Tydzień Opus', seven_day_sonnet: 'Tydzień Sonnet', spend_limit: 'Wydatki' },
+    ctx: 'Kontekst',
+    button: 'Szczegóły',
+  },
+}
+
+async function setDensity($: EngineInterface, d: Density) {
+  await update($, density, () => d)
+  await $.store.set(STORE_KEY, d)
+}
 
 const PLAN_TOOL = 'mcp__ccd_turn__update_plan'
 const WRAP_TOOL = 'mcp__ccd_turn__wrap_up'
@@ -92,18 +129,11 @@ function duration(ms: number): string {
   return `${Math.floor(m / 60)} godz. ${m % 60} min`
 }
 
-const LIMIT_LABEL: Record<string, string> = {
-  five_hour: 'Limit 5 h',
-  seven_day: 'Limit tygodniowy',
-  seven_day_opus: 'Tydzień Opus',
-  seven_day_sonnet: 'Tydzień Sonnet',
-  spend_limit: 'Wydatki',
-}
 
 // ---------- formatowanie po polsku ----------
 
 const num = (n: number) =>
-  String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+  String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
 
 const short = (n: number) =>
   n >= 1_000_000
@@ -162,7 +192,7 @@ const textBar = (percent: number, width: number) => {
 }
 
 /** Twarde spacje: krótkie etykiety nie łamią się na kilka linii. */
-const nb = (s: string) => s.replace(/ /g, ' ')
+const nb = (s: string) => s.replace(/ /g, ' ')
 
 // ---------- dane ----------
 
@@ -209,6 +239,13 @@ export const register: Register = on => {
       name: 'pasek-zuzycia',
       description: 'Pokaż lub ukryj pasek zużycia i postępu nad polem wiadomości',
     })
+    await $.command.register({
+      name: 'rozmiar-paska',
+      description: 'Rozmiar paska zużycia: kompaktowy, normalny lub szeroki',
+    })
+    // Zapamiętany rozmiar paska (wspólny dla wszystkich sesji).
+    const saved = asDensity(await $.store.get(STORE_KEY))
+    await update($, density, () => saved)
     // Odczyt na start, żeby pasek miał dane od razu.
     void refresh($)
     // Co sekundę przerysuj licznik czasu, ale tylko gdy polecenie trwa.
@@ -224,6 +261,22 @@ export const register: Register = on => {
   on('command.run', { command: 'pasek-zuzycia' }, async $ => {
     const hidden = await update($, bandHidden, v => !v)
     return { text: hidden ? 'Pasek ukryty. Wpisz /pasek-zuzycia, aby go przywrócić.' : 'Pasek widoczny.' }
+  })
+
+  on('command.run', { command: 'rozmiar-paska' }, async ($, e) => {
+    const want = e.args.trim().toLowerCase()
+    const cur = asDensity(await read($, density))
+    // Bez argumentu: przełącz na następny rozmiar.
+    const d: Density = DENSITIES.includes(want as Density)
+      ? (want as Density)
+      : want === ''
+        ? DENSITIES[(DENSITIES.indexOf(cur) + 1) % DENSITIES.length] ?? 'normalny'
+        : cur
+    if (want !== '' && !DENSITIES.includes(want as Density)) {
+      return { text: `Nieznany rozmiar „${want}”. Wybierz: kompaktowy, normalny lub szeroki.` }
+    }
+    await setDensity($, d)
+    return { text: `Rozmiar paska: ${d}.` }
   })
 
   // Początek polecenia (tylko główna pętla, nie subagenci).
@@ -338,6 +391,7 @@ export const register: Register = on => {
     const { Box, Text, Button } = $.ui.resolve(e)
     const t = await read($, totals)
     const s = await read($, snapshot)
+    const dens = asDensity(await read($, density))
     const now = await $.clock.now()
     const cols = Math.max(20, Math.min(40, (e.viewport?.columns ?? 60) - 20))
 
@@ -446,6 +500,18 @@ export const register: Register = on => {
           </Box>
         )}
 
+        <Box flexDirection="column">
+          <Text bold>Rozmiar paska nad polem wiadomości</Text>
+          <Box flexDirection="row" gap={1}>
+            {DENSITIES.map(d => (
+              <Button key={`rozmiar-${d}`} onPress={() => void setDensity($, d)}>
+                {dens === d ? `● ${d}` : d}
+              </Button>
+            ))}
+          </Box>
+          <Text dimColor>Wybór jest zapamiętywany we wszystkich sesjach. Można też wpisać /rozmiar-paska.</Text>
+        </Box>
+
         <Box flexDirection="row" gap={2}>
           <Button key="odswiez" onPress={() => void refresh($)}>Odśwież</Button>
           {s !== null && <Text dimColor>Odczyt: {ago(now - s.at)}</Text>}
@@ -463,8 +529,9 @@ export const register: Register = on => {
     const p = await read($, progress)
     await read($, tick) // przerysowanie co sekundę w trakcie pracy
     const now = await $.clock.now()
+    const L = LAYOUT[asDensity(await read($, density))]
     const wide = e.props.bodyColumns >= 110
-    const barW = e.props.bodyColumns >= 90 ? 10 : 6
+    const barW = e.props.bodyColumns >= 90 ? L.bar : Math.min(L.bar, 6)
 
     const Mini = ({ percent }: { percent: number }) => (
       <Text bold={percent >= 90}>{textBar(percent, barW)}</Text>
@@ -488,7 +555,7 @@ export const register: Register = on => {
     const limits = s?.rateLimits ?? []
     const ctxPct = s?.context.percent
     const resources = (
-      <Box flexDirection="row" columnGap={3} flexShrink={0}>
+      <Box flexDirection="row" columnGap={L.gap} flexShrink={0}>
         {limits.length === 0 && (
           <Box flexDirection="column" flexShrink={0}>
             <Text dimColor>Limity</Text>
@@ -496,9 +563,9 @@ export const register: Register = on => {
           </Box>
         )}
         {limits.map(l => (
-          <Cell label={LIMIT_LABEL[l.kind] ?? l.kind} percent={l.percentUsed} />
+          <Cell label={L.labels[l.kind] ?? l.kind} percent={l.percentUsed} />
         ))}
-        {ctxPct !== undefined && <Cell label="Kontekst" percent={ctxPct} />}
+        {ctxPct !== undefined && <Cell label={L.ctx} percent={ctxPct} />}
       </Box>
     )
 
@@ -545,11 +612,11 @@ export const register: Register = on => {
     )
 
     return (
-      <Box flexDirection={wide ? 'row' : 'column'} columnGap={4} rowGap={1}>
+      <Box flexDirection={wide ? 'row' : 'column'} columnGap={L.gap} rowGap={1}>
         {resources}
-        <Box flexDirection="row" gap={2} flexGrow={1}>
+        <Box flexDirection="row" gap={L.gap - 1} flexGrow={1}>
           {work}
-          <Button key="szczegoly" onPress={() => void openPane($)}>Szczegóły</Button>
+          <Button key="szczegoly" onPress={() => void openPane($)}>{L.button}</Button>
         </Box>
       </Box>
     )
