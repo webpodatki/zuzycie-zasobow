@@ -133,7 +133,7 @@ function duration(ms: number): string {
 // ---------- formatowanie po polsku ----------
 
 const num = (n: number) =>
-  String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+  String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')
 
 const short = (n: number) =>
   n >= 1_000_000
@@ -192,7 +192,7 @@ const textBar = (percent: number, width: number) => {
 }
 
 /** Twarde spacje: krótkie etykiety nie łamią się na kilka linii. */
-const nb = (s: string) => s.replace(/ /g, ' ')
+const nb = (s: string) => s.replace(/ /g, '\u00a0')
 
 // ---------- dane ----------
 
