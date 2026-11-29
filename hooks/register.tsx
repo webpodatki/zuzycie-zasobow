@@ -57,6 +57,18 @@ async function setDensity($: EngineInterface, d: Density) {
   await $.store.set(STORE_KEY, d)
 }
 
+/** Wysokość paska: niski = jedna linia (opis obok paska), wysoki = opis nad paskiem. */
+type Height = 'niski' | 'wysoki'
+const HEIGHTS: Height[] = ['niski', 'wysoki']
+const HEIGHT_KEY = 'wysokosc-paska'
+const height = atom({ plugin: 'zuzycie-zasobow', key: 'height' } as const, 'niski')
+const asHeight = (v: unknown): Height => (HEIGHTS.includes(v as Height) ? (v as Height) : 'niski')
+
+async function setHeight($: EngineInterface, h: Height) {
+  await update($, height, () => h)
+  await $.store.set(HEIGHT_KEY, h)
+}
+
 const PLAN_TOOL = 'mcp__ccd_turn__update_plan'
 const WRAP_TOOL = 'mcp__ccd_turn__wrap_up'
 
@@ -132,8 +144,11 @@ function duration(ms: number): string {
 
 // ---------- formatowanie po polsku ----------
 
+/** Twarda spacja (kod 160) – zapisana tak, by żaden edytor jej nie zamienił. */
+const NBSP = String.fromCharCode(160)
+
 const num = (n: number) =>
-  String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')
+  String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, NBSP)
 
 const short = (n: number) =>
   n >= 1_000_000
@@ -192,7 +207,7 @@ const textBar = (percent: number, width: number) => {
 }
 
 /** Twarde spacje: krótkie etykiety nie łamią się na kilka linii. */
-const nb = (s: string) => s.replace(/ /g, '\u00a0')
+const nb = (s: string) => s.replace(/ /g, NBSP)
 
 // ---------- dane ----------
 
@@ -243,9 +258,15 @@ export const register: Register = on => {
       name: 'rozmiar-paska',
       description: 'Rozmiar paska zużycia: kompaktowy, normalny lub szeroki',
     })
-    // Zapamiętany rozmiar paska (wspólny dla wszystkich sesji).
+    await $.command.register({
+      name: 'wysokosc-paska',
+      description: 'Wysokość paska zużycia: niski (jedna linia) lub wysoki (opis nad paskiem)',
+    })
+    // Zapamiętany rozmiar i wysokość paska (wspólne dla wszystkich sesji).
     const saved = asDensity(await $.store.get(STORE_KEY))
     await update($, density, () => saved)
+    const savedH = asHeight(await $.store.get(HEIGHT_KEY))
+    await update($, height, () => savedH)
     // Odczyt na start, żeby pasek miał dane od razu.
     void refresh($)
     // Co sekundę przerysuj licznik czasu, ale tylko gdy polecenie trwa.
@@ -277,6 +298,18 @@ export const register: Register = on => {
     }
     await setDensity($, d)
     return { text: `Rozmiar paska: ${d}.` }
+  })
+
+  on('command.run', { command: 'wysokosc-paska' }, async ($, e) => {
+    const want = e.args.trim().toLowerCase()
+    const cur = asHeight(await read($, height))
+    if (want !== '' && !HEIGHTS.includes(want as Height)) {
+      return { text: `Nieznana wysokość „${want}”. Wybierz: niski lub wysoki.` }
+    }
+    // Bez argumentu: przełącz na drugą wysokość.
+    const h: Height = want === '' ? (cur === 'niski' ? 'wysoki' : 'niski') : (want as Height)
+    await setHeight($, h)
+    return { text: `Wysokość paska: ${h}.` }
   })
 
   // Początek polecenia (tylko główna pętla, nie subagenci).
@@ -392,6 +425,7 @@ export const register: Register = on => {
     const t = await read($, totals)
     const s = await read($, snapshot)
     const dens = asDensity(await read($, density))
+    const hgt = asHeight(await read($, height))
     const now = await $.clock.now()
     const cols = Math.max(20, Math.min(40, (e.viewport?.columns ?? 60) - 20))
 
@@ -509,7 +543,20 @@ export const register: Register = on => {
               </Button>
             ))}
           </Box>
-          <Text dimColor>Wybór jest zapamiętywany we wszystkich sesjach. Można też wpisać /rozmiar-paska.</Text>
+          <Text dimColor>Można też wpisać /rozmiar-paska.</Text>
+        </Box>
+
+        <Box flexDirection="column">
+          <Text bold>Wysokość paska</Text>
+          <Box flexDirection="row" gap={1}>
+            {HEIGHTS.map(h => (
+              <Button key={`wysokosc-${h}`} onPress={() => void setHeight($, h)}>
+                {hgt === h ? `● ${h}` : h}
+              </Button>
+            ))}
+          </Box>
+          <Text dimColor>Niski: jedna linia, opis obok paska. Wysoki: opis nad paskiem. Można też wpisać /wysokosc-paska.</Text>
+          <Text dimColor>Rozmiar i wysokość są zapamiętywane we wszystkich sesjach.</Text>
         </Box>
 
         <Box flexDirection="row" gap={2}>
@@ -530,6 +577,7 @@ export const register: Register = on => {
     await read($, tick) // przerysowanie co sekundę w trakcie pracy
     const now = await $.clock.now()
     const L = LAYOUT[asDensity(await read($, density))]
+    const low = asHeight(await read($, height)) === 'niski'
     const wide = e.props.bodyColumns >= 110
     const barW = e.props.bodyColumns >= 90 ? L.bar : Math.min(L.bar, 6)
 
@@ -540,9 +588,9 @@ export const register: Register = on => {
       <Text>{textBar(percent, barW)}</Text>
     )
 
-    // Jedna kategoria: opis w pierwszej linii, pasek i procent pod nim.
+    // Jedna kategoria. Wysoki: opis nad paskiem. Niski: opis, pasek i procent w jednej linii.
     const Cell = ({ label, percent }: { label: string; percent: number }) => (
-      <Box flexDirection="column" flexShrink={0}>
+      <Box flexDirection={low ? 'row' : 'column'} gap={low ? 1 : 0} flexShrink={0}>
         <Text dimColor>{nb(label)}</Text>
         <Box flexDirection="row" gap={1}>
           <Mini percent={percent} />
@@ -557,9 +605,9 @@ export const register: Register = on => {
     const resources = (
       <Box flexDirection="row" columnGap={L.gap} flexShrink={0}>
         {limits.length === 0 && (
-          <Box flexDirection="column" flexShrink={0}>
+          <Box flexDirection={low ? 'row' : 'column'} gap={low ? 1 : 0} flexShrink={0}>
             <Text dimColor>Limity</Text>
-            <Text dimColor>brak danych</Text>
+            <Text dimColor>{nb('brak danych')}</Text>
           </Box>
         )}
         {limits.map(l => (
@@ -604,7 +652,13 @@ export const register: Register = on => {
           <Text dimColor>w toku…</Text>
         )
     }
-    const work = (
+    // Niski: najpierw pasek, potem opis (ucinany wielokropkiem), wszystko w jednej linii.
+    const work = low ? (
+      <Box flexDirection="row" gap={1} flexGrow={1} minWidth={0}>
+        <Box flexShrink={0}>{bar}</Box>
+        <Text dimColor wrap="truncate-end">{label}</Text>
+      </Box>
+    ) : (
       <Box flexDirection="column" flexGrow={1} minWidth={0}>
         <Text dimColor wrap="truncate-end">{label}</Text>
         {bar}
@@ -612,7 +666,7 @@ export const register: Register = on => {
     )
 
     return (
-      <Box flexDirection={wide ? 'row' : 'column'} columnGap={L.gap} rowGap={1}>
+      <Box flexDirection={wide ? 'row' : 'column'} columnGap={L.gap} rowGap={low ? 0 : 1}>
         {resources}
         <Box flexDirection="row" gap={L.gap - 1} flexGrow={1}>
           {work}
